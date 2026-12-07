@@ -1,6 +1,7 @@
 import os
 import sys
 import types
+from importlib.util import find_spec
 from dataclasses import dataclass
 
 aiohttp_mod = types.ModuleType("aiohttp")
@@ -8,6 +9,80 @@ aiohttp_mod.ClientSession = type("ClientSession", (), {})
 aiohttp_mod.ClientTimeout = lambda **kwargs: types.SimpleNamespace(**kwargs)
 aiohttp_mod.ClientError = type("ClientError", (Exception,), {})
 sys.modules["aiohttp"] = aiohttp_mod
+
+if find_spec("voluptuous") is None:
+    voluptuous_mod = types.ModuleType("voluptuous")
+
+    class Marker:
+        def __init__(self, key, default=None):
+            self.key = key
+            self.default = default
+
+        def __hash__(self):
+            return hash(self.key)
+
+        def __eq__(self, other):
+            return self.key == getattr(other, "key", other)
+
+    class Required(Marker):
+        pass
+
+    class Optional(Marker):
+        pass
+
+    class All:
+        def __init__(self, *validators):
+            self.validators = validators
+
+        def __call__(self, value):
+            for validator in self.validators:
+                value = validator(value)
+            return value
+
+    class Coerce:
+        def __init__(self, value_type):
+            self.value_type = value_type
+
+        def __call__(self, value):
+            return self.value_type(value)
+
+    class Range:
+        def __init__(self, min=None):
+            self.minimum = min
+
+        def __call__(self, value):
+            if self.minimum is not None and value < self.minimum:
+                raise ValueError(f"value must be at least {self.minimum}")
+            return value
+
+    class Schema:
+        def __init__(self, schema):
+            self.schema = schema
+
+        def __call__(self, values):
+            result = {}
+            for key, validator in self.schema.items():
+                raw_key = key.key if isinstance(key, Marker) else key
+                if raw_key in values:
+                    value = values[raw_key]
+                elif isinstance(key, Optional):
+                    if key.default is None:
+                        continue
+                    value = key.default
+                elif isinstance(key, Required) and key.default is not None:
+                    value = key.default
+                else:
+                    value = values[raw_key]
+                result[raw_key] = validator(value)
+            return result
+
+    voluptuous_mod.Required = Required
+    voluptuous_mod.Optional = Optional
+    voluptuous_mod.All = All
+    voluptuous_mod.Coerce = Coerce
+    voluptuous_mod.Range = Range
+    voluptuous_mod.Schema = Schema
+    sys.modules["voluptuous"] = voluptuous_mod
 
 # Ensure repository root on path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -67,6 +142,9 @@ sys.modules["homeassistant.core"] = core_mod
 config_entries_mod = types.ModuleType("homeassistant.config_entries")
 sys.modules["homeassistant.config_entries"] = config_entries_mod
 
+data_entry_flow_mod = types.ModuleType("homeassistant.data_entry_flow")
+sys.modules["homeassistant.data_entry_flow"] = data_entry_flow_mod
+
 typing_mod = types.ModuleType("homeassistant.helpers.typing")
 typing_mod.ConfigType = dict
 sys.modules["homeassistant.helpers.typing"] = typing_mod
@@ -114,7 +192,30 @@ class CoordinatorEntity:
 update_coordinator_mod.CoordinatorEntity = CoordinatorEntity
 entity_platform_mod.AddEntitiesCallback = Dummy
 core_mod.HomeAssistant = Dummy
+core_mod.callback = lambda function: function
 config_entries_mod.ConfigEntry = Dummy
+
+
+class ConfigFlow:
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__()
+
+
+class OptionsFlow:
+    @property
+    def config_entry(self):
+        raise AssertionError("base options config entry must not be assigned")
+
+    def async_show_form(self, **kwargs):
+        return kwargs
+
+    def async_create_entry(self, **kwargs):
+        return kwargs
+
+
+config_entries_mod.ConfigFlow = ConfigFlow
+config_entries_mod.OptionsFlow = OptionsFlow
+data_entry_flow_mod.FlowResult = dict
 
 class UnitOfTemperature:
     CELSIUS = "°C"

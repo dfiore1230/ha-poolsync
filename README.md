@@ -51,6 +51,7 @@ state, and the last PoolSync response.
 
 | Version | Highlights |
 | --- | --- |
+| 0.5.5 | Fix options/configuration flow compatibility with current Home Assistant releases |
 | 0.5.4 | Seasonal override, persisted multi-device topology, diagnostics, select mode control, device grouping, release hardening, and manual refresh |
 | 0.5.3 | Temperature unit corrections |
 | 0.5.2 | Manifest and integration metadata updates |
