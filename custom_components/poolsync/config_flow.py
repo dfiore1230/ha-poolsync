@@ -15,8 +15,10 @@ from .api import PoolSyncApi
 from .const import (
     CONF_POLL_SECONDS,
     CONF_REQUEST_TIMEOUT,
+    CONF_SEASONAL_OVERRIDE,
     DEFAULT_POLL_SECONDS,
     DEFAULT_REQUEST_TIMEOUT,
+    DEFAULT_SEASONAL_OVERRIDE,
 )
 
 DOMAIN = "poolsync"
@@ -126,7 +128,7 @@ class PoolSyncOptionsFlow(config_entries.OptionsFlow):
                                 CONF_POLL_SECONDS, DEFAULT_POLL_SECONDS
                             ),
                         ),
-                    ): int,
+                    ): vol.All(vol.Coerce(int), vol.Range(min=1)),
                     vol.Required(
                         CONF_REQUEST_TIMEOUT,
                         default=self.config_entry.options.get(
@@ -136,7 +138,17 @@ class PoolSyncOptionsFlow(config_entries.OptionsFlow):
                                 DEFAULT_REQUEST_TIMEOUT,
                             ),
                         ),
-                    ): int,
+                    ): vol.All(vol.Coerce(int), vol.Range(min=1)),
+                    vol.Required(
+                        CONF_SEASONAL_OVERRIDE,
+                        default=self.config_entry.options.get(
+                            CONF_SEASONAL_OVERRIDE,
+                            self.config_entry.data.get(
+                                CONF_SEASONAL_OVERRIDE,
+                                DEFAULT_SEASONAL_OVERRIDE,
+                            ),
+                        ),
+                    ): bool,
                 }
             ),
         )

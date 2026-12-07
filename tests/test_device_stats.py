@@ -29,4 +29,9 @@ def test_water_temperature_is_reported_as_fahrenheit():
     desc = _sensor_desc("water_temp_c")
 
     assert desc.native_unit_of_measurement == UnitOfTemperature.FAHRENHEIT
-    assert desc.value_fn({"devices": {"0": {"status": {"waterTemp": 66}}}}) == 66
+    assert desc.value_fn(
+        {
+            "deviceType": {"2": "chlorSync"},
+            "devices": {"2": {"status": {"waterTemp": 66}}},
+        }
+    ) == 66

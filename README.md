@@ -1,47 +1,64 @@
-# PoolSync – Home Assistant Custom Integration
+# PoolSync - Home Assistant Custom Integration
 
-## Thanks to u/SOCBRIAN as some of the onboarding work inspired ChatGPT/Codex in helping that function
-#### https://github.com/socbrian/AP_PoolSync
+Local-polling Home Assistant integration for AquaCal PoolSync bridges, ChlorSync devices, and heat pumps.
 
-Local-polling integration for the PoolSync bridge.
+## Features
 
-### Features
+- GUI push-link onboarding
+- Configurable polling and HTTP timeout
+- Seasonal override that retains devices and entities while the controller is offline
+- Multiple ChlorSync and heat-pump devices
+- Persisted device topology for seasonal/offline restarts
+- PoolSync, ChlorSync, and heat-pump diagnostics
+- Temperature, flow, salinity, cell, fault, and connectivity sensors
+- Chlorine output and boost controls
+- Heat-pump climate entity, setpoint, and named mode selection
+- Celsius and Fahrenheit Home Assistant configurations
 
-- GUI setup (Config Flow)
-- Poll interval + HTTP timeout configurable via Options (defaults: 300s / 30s)
-- Stable MAC-address fallback for entity IDs
-- Validation for poll-link numeric fields
-- Masked logging for push-link tokens
-- API failure handling in the coordinator
-- Dynamic device index and list-aware path helper
-- Sensors: Water Temp, Board Temp, Flow Rate, Salt PPM, Chlor Output, Boost Remaining, RSSI, Volume, Polarity Change, Cell Rail Voltage, Cell Raw Salt ADC, Online
-- Number: Chlor Output (0–100%)
-- Switch: Salt Boost (24h) via `boostMode`
-- Experimental heat pump support (sensors and setpoint/mode control)
+## Installation
 
-### Push-link onboarding
+Install through HACS using this repository, or copy `custom_components/poolsync/`
+into `<config>/custom_components/` and restart Home Assistant.
 
-During configuration the integration uses PoolSync's push-link mechanism to obtain an API password without any credentials. It works by:
+## Setup
 
-1. Generating a temporary user identifier.
-2. Sending `PUT /api/poolsync?cmd=pushLink&start` to open a short authorization window.
-3. Polling `GET /api/poolsync?cmd=pushLink&status` every 0.5 s using that user header.
-4. When you press the LINK button on the PoolSync within the timeout window (default 60 s), the device replies with `macAddress` and `password`.
-5. The integration stores the password as the token together with the generated user and uses them for all further requests. If no password is received before the window closes, onboarding aborts.
+1. Select **Settings > Devices & Services > Add Integration > PoolSync**.
+2. Enter the local PoolSync base URL, such as `http://192.168.1.50`.
+3. Press the LINK button on the PoolSync while onboarding is polling.
+4. Complete setup.
 
-## Manual Install
-Copy `custom_components/poolsync/` into `<config>/custom_components/` and restart HA.
+The pairing flow stores the issued token and the same ephemeral user identifier
+for subsequent API calls.
 
-## Configure
-Settings → Devices & Services → Add Integration → PoolSync.
-After setup, use **Options** on the integration to adjust the **poll interval** (default 300s) and **HTTP request timeout** (default 30s).
+## Options
+
+- **Poll interval**: API refresh interval, default 300 seconds.
+- **HTTP request timeout**: Per-request timeout, default 30 seconds.
+- **Seasonal override**: Keeps previously discovered devices/entities available
+  when the controller is powered off or unreachable. Returned values remain
+  stale until a successful update.
+
+Seasonal override affects device communication failures only. Programming and
+unexpected data errors still fail visibly.
+
+## Diagnostics
+
+Use **Download diagnostics** on the integration entry when troubleshooting.
+Credentials are redacted. Diagnostics include refresh health, topology, stale
+state, and the last PoolSync response.
 
 ## Releases
 
 | Version | Highlights |
-|---------|------------|
-| 0.4.4 | Current sensors, number & switch entities, config flow, etc. |
-| 0.4.5 | MAC fallback, poll-link validation, masked logging, coordinator error handling, dynamic device index, list-aware helper, get_running_loop, test fixes, manifest/translation newlines. |
-| 0.5.0 | Added experimental support for Heat Pumps. This is untested as the author does not currently have a heat pump to test against. |
-| 0.5.1 | Minor updates and support for on-demand data gathering. |
+| --- | --- |
+| 0.5.4 | Seasonal override, persisted multi-device topology, diagnostics, select mode control, device grouping, release hardening, and manual refresh |
+| 0.5.3 | Temperature unit corrections |
+| 0.5.2 | Manifest and integration metadata updates |
+| 0.5.1 | On-demand PoolSync refresh button |
+| 0.5.0 | Experimental heat-pump support |
+| 0.4.5 | Reliability and onboarding fixes |
+| 0.4.4 | Sensors and ChlorSync controls |
 
+## Acknowledgement
+
+Onboarding research was inspired by work from [SOCBRIAN](https://github.com/socbrian/AP_PoolSync).

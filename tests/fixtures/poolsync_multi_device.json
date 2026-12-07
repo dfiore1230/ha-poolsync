@@ -1,0 +1,50 @@
+{
+  "poolSync": {
+    "system": {
+      "macAddr": "AA:BB:CC:DD:EE:FF",
+      "fwVersion": "4.2.1",
+      "bssid": "11:22:33:44:55:66"
+    },
+    "status": {
+      "online": true,
+      "boardTemp": 42,
+      "rssi": -51,
+      "dateTime": "2026-12-07T12:00:00"
+    },
+    "stats": {
+      "upTimeSecs": 86400
+    }
+  },
+  "deviceType": {
+    "2": "chlorSync",
+    "3": "heatPump",
+    "5": "chlorSync",
+    "8": "heatPump"
+  },
+  "devices": {
+    "2": {
+      "nodeAttr": {"name": "ChlorSync", "online": true},
+      "status": {"waterTemp": 78, "saltPPM": 3200, "boostRemaining": 0},
+      "config": {"chlorOutput": 65},
+      "system": {"cellFwVersion": "2.0"}
+    },
+    "3": {
+      "nodeAttr": {"name": "Heat Pump", "online": true},
+      "status": {"waterTemp": 80, "airTemp": 55, "ctrlFlags": 1, "stateFlags": 520},
+      "config": {"mode": 1, "setpoint": 84},
+      "faults": [0]
+    },
+    "5": {
+      "nodeAttr": {"name": "Spa ChlorSync", "online": true},
+      "status": {"waterTemp": 96, "saltPPM": 2900, "boostRemaining": 20},
+      "config": {"chlorOutput": 25},
+      "system": {"cellFwVersion": "2.1"}
+    },
+    "8": {
+      "nodeAttr": {"name": "Spa Heat Pump", "online": true},
+      "status": {"waterTemp": 95, "airTemp": 60, "ctrlFlags": 0, "stateFlags": 8},
+      "config": {"mode": 2, "setpoint": 100},
+      "faults": [1]
+    }
+  }
+}

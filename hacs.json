@@ -1,10 +1,6 @@
 {
   "name": "PoolSync",
-  "domains": [
-    "poolsync"
-  ],
-  "country": [
-    "US"
-  ],
+  "domains": ["poolsync"],
+  "country": ["US"],
   "render_readme": true
 }

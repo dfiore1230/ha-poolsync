@@ -15,7 +15,42 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 _LOGGER = logging.getLogger(__name__)
-UNMASK_LOGS = bool(int(os.environ.get("POOLSYNC_UNMASK_LOGS", "0")))
+UNMASK_LOGS = os.environ.get("POOLSYNC_UNMASK_LOGS", "").lower() in {
+    "1",
+    "true",
+    "yes",
+}
+SENSITIVE_RESPONSE_KEYS = {"password", "pass", "token"}
+
+
+class PoolSyncApiError(RuntimeError):
+    """Raised when the PoolSync device rejects or cannot serve a request."""
+
+
+def _redact_response(value: Any) -> Any:
+    """Redact credentials while preserving useful JSON response context."""
+    if isinstance(value, dict):
+        return {
+            key: (
+                "<redacted>"
+                if str(key).lower() in SENSITIVE_RESPONSE_KEYS
+                else _redact_response(item)
+            )
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact_response(item) for item in value]
+    return value
+
+
+def _safe_error_body(text: str) -> str:
+    """Return a safe response summary for errors propagated to Home Assistant."""
+    if UNMASK_LOGS:
+        return text
+    try:
+        return str(_redact_response(json.loads(text)))
+    except (TypeError, ValueError):
+        return f"<non-json len={len(text)}>"
 
 
 class PoolSyncApi:
@@ -79,18 +114,28 @@ class PoolSyncApi:
                 timeout=ClientTimeout(total=total),
             ) as resp:
                 text = await resp.text()
-                _LOGGER.debug(
-                    "%s %s %s -> %s, body[%d]=%s",
-                    method, url, params, resp.status, len(text), text[:300],
-                )
                 parsed: Optional[Dict[str, Any]] = None
                 if text:
                     try:
                         parsed = json.loads(text)
-                    except Exception:
+                    except (TypeError, ValueError):
                         parsed = None
+                debug_body = text[:300] if UNMASK_LOGS else (
+                    str(_redact_response(parsed))[:300]
+                    if parsed is not None
+                    else f"<non-json len={len(text)}>"
+                )
+                _LOGGER.debug(
+                    "%s %s %s -> %s, body[%d]=%s",
+                    method,
+                    url,
+                    params,
+                    resp.status,
+                    len(text),
+                    debug_body,
+                )
                 return resp.status, text, parsed
-        except Exception as exc:
+        except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as exc:
             _LOGGER.debug("HTTP request error %s %s: %s", method, url, exc)
             return 0, str(exc), None
 
@@ -106,15 +151,17 @@ class PoolSyncApi:
             timeout_total=None,  # use default
         )
         if status != 200 or not isinstance(data, dict):
-            raise RuntimeError(f"poolSync all failed: status={status}, body={text}")
+            raise PoolSyncApiError(
+                f"poolSync all failed: status={status}, "
+                f"body={_safe_error_body(text)}"
+            )
 
         # learn MAC if present
-        try:
-            mac = data.get("poolSync", {}).get("system", {}).get("macAddr")
-            if mac and not self.mac_address:
-                self.mac_address = str(mac)
-        except Exception:
-            pass
+        pool_sync = data.get("poolSync")
+        system = pool_sync.get("system") if isinstance(pool_sync, dict) else None
+        mac = system.get("macAddr") if isinstance(system, dict) else None
+        if mac and not self.mac_address:
+            self.mac_address = str(mac)
 
         return data
 
@@ -145,7 +192,10 @@ class PoolSyncApi:
             timeout_total=None,  # use default
         )
         if status != 200:
-            raise RuntimeError(f"devices PATCH failed: status={status}, body={text}")
+            raise PoolSyncApiError(
+                f"devices PATCH failed: status={status}, "
+                f"body={_safe_error_body(text)}"
+            )
         return {"ok": True, "raw": text} if data is None else data
 
     # -----------------------
@@ -194,7 +244,13 @@ class PoolSyncApi:
             timeout_total=self._default_timeout,
         )
         if st != 200:
-            return False, None, None, used_user, f"pushLink start failed: status={st}, body={text}"
+            return (
+                False,
+                None,
+                None,
+                used_user,
+                f"pushLink start failed: status={st}, body={_safe_error_body(text)}",
+            )
 
         # 2) Poll
         loop = asyncio.get_running_loop()
@@ -219,17 +275,13 @@ class PoolSyncApi:
                 _LOGGER.debug("push-link poll #%d RAW: %s", poll, text)
             else:
                 # Log response details without exposing tokens/passwords
-                redacted = None
-                if isinstance(data, dict):
-                    redacted = {
-                        k: ("<redacted>" if k.lower() in {"password", "pass", "token"} else v)
-                        for k, v in data.items()
-                    }
                 _LOGGER.debug(
                     "push-link poll #%d: status=%s body=%s",
                     poll,
                     st,
-                    redacted if redacted is not None else f"<non-json len={len(text)}>",
+                    _redact_response(data)
+                    if data is not None
+                    else f"<non-json len={len(text)}>",
                 )
 
             if st == 200 and isinstance(data, dict):

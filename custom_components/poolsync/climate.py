@@ -6,9 +6,16 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.config_entries import ConfigEntry
 
-from .const import DOMAIN
+from .const import DEVICE_TYPE_HEATPUMP, DOMAIN
 from .coordinator import PoolSyncCoordinator
-from .util import _g
+from .util import (
+    _g,
+    device_indexes_for,
+    device_info,
+    device_unique_suffix,
+    ha_temperature_to_poolsync,
+    poolsync_temperature_to_ha,
+)
 
 
 async def async_setup_entry(
@@ -18,17 +25,10 @@ async def async_setup_entry(
     coordinator: PoolSyncCoordinator = hass.data[DOMAIN][entry.entry_id]["coordinator"]
 
     data = coordinator.data or {}
-    device_types = _g(data, "deviceType", default={}) or {}
-    heatpump_idx = next(
-        (idx for idx, dev in device_types.items() if dev == "heatPump"),
-        None,
-    )
-
-    entities: list[ClimateEntity] = []
-    if heatpump_idx is not None:
-        entities.append(
-            PoolSyncHeatPumpClimate(coordinator, entry, device_index=int(heatpump_idx))
-        )
+    entities: list[ClimateEntity] = [
+        PoolSyncHeatPumpClimate(coordinator, entry, device_index=index)
+        for index in device_indexes_for(data, DEVICE_TYPE_HEATPUMP)
+    ]
 
     if entities:
         async_add_entities(entities, update_before_add=True)
@@ -46,7 +46,14 @@ class PoolSyncHeatPumpClimate(CoordinatorEntity[PoolSyncCoordinator], ClimateEnt
         super().__init__(coordinator)
         self._device_index = device_index
         mac = coordinator.api.mac_address or entry.data.get("mac") or "poolsync"
-        self._attr_unique_id = f"{mac}_heat_pump_{device_index}"
+        suffix = device_unique_suffix(
+            coordinator.data or {}, DEVICE_TYPE_HEATPUMP, device_index
+        )
+        self._attr_unique_id = (
+            f"{mac}_heat_pump_0"
+            if not suffix
+            else f"{mac}_heat_pump_{device_index}"
+        )
         self._attr_name = "Heat Pump"
 
         unit = coordinator.hass.config.units.temperature_unit
@@ -60,12 +67,12 @@ class PoolSyncHeatPumpClimate(CoordinatorEntity[PoolSyncCoordinator], ClimateEnt
             self._attr_max_temp = 40
             self._attr_target_temperature_step = 0.5
 
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, mac)},
-            "manufacturer": "AquaCal",
-            "name": "PoolSync",
-            "model": "PoolSync",
-        }
+        self._attr_device_info = device_info(
+            coordinator.data or {},
+            mac,
+            device_type=DEVICE_TYPE_HEATPUMP,
+            device_index=device_index,
+        )
 
     @property
     def hvac_mode(self) -> HVACMode:
@@ -73,7 +80,7 @@ class PoolSyncHeatPumpClimate(CoordinatorEntity[PoolSyncCoordinator], ClimateEnt
         mode = _g(data, "devices", str(self._device_index), "config", "mode")
         try:
             mode_int = int(mode)
-        except Exception:
+        except (TypeError, ValueError):
             mode_int = 0
         return {
             0: HVACMode.OFF,
@@ -96,23 +103,22 @@ class PoolSyncHeatPumpClimate(CoordinatorEntity[PoolSyncCoordinator], ClimateEnt
     def current_temperature(self) -> float | None:
         data = self.coordinator.data or {}
         temp = _g(data, "devices", str(self._device_index), "status", "waterTemp")
-        try:
-            return float(temp)
-        except Exception:
-            return None
+        return poolsync_temperature_to_ha(temp, self._attr_temperature_unit)
 
     @property
     def target_temperature(self) -> float | None:
         data = self.coordinator.data or {}
         temp = _g(data, "devices", str(self._device_index), "config", "setpoint")
-        try:
-            return float(temp)
-        except Exception:
-            return None
+        return poolsync_temperature_to_ha(temp, self._attr_temperature_unit)
 
     async def async_set_temperature(self, **kwargs) -> None:
         temp = kwargs.get("temperature")
         if temp is None:
             return
-        await self.coordinator.api.set_heatpump_setpoint(self._device_index, float(temp))
+        setpoint = ha_temperature_to_poolsync(
+            temp, self._attr_temperature_unit
+        )
+        await self.coordinator.api.set_heatpump_setpoint(
+            self._device_index, setpoint
+        )
         await self.coordinator.async_request_refresh()

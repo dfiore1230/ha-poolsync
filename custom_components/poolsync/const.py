@@ -6,8 +6,14 @@ CONF_USER_ID = "user_id"
 CONF_TOKEN = "token"
 CONF_POLL_SECONDS = "poll_seconds"
 CONF_REQUEST_TIMEOUT = "request_timeout"
+CONF_SEASONAL_OVERRIDE = "seasonal_override"
+CONF_DEVICE_TYPES = "device_types"
 
 DEFAULT_POLL_SECONDS = 300
 DEFAULT_REQUEST_TIMEOUT = 30
+DEFAULT_SEASONAL_OVERRIDE = False
 
 ATTR_MAC = "mac"
+
+DEVICE_TYPE_CHLORSYNC = "chlorSync"
+DEVICE_TYPE_HEATPUMP = "heatPump"

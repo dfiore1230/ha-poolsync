@@ -4,29 +4,32 @@
     "step": {
       "user": {
         "title": "Connect to PoolSync",
-        "description": "Enter the device base URL and adjust polling interval or timeout if needed.",
+        "description": "Enter the device base URL and pairing settings.",
         "data": {
-          "base_url": "Base URL (e.g., http://172.16.42.218)",
-          "poll_interval": "Polling interval (seconds)",
+          "base_url": "Base URL",
+          "poll_interval": "Pairing poll interval (seconds)",
           "timeout": "Push-link timeout (seconds)"
         }
       }
     },
-    "error": {
-      "pushlink_failed": "Could not obtain password via push-link. Try again."
+    "abort": {
+      "pushlink_failed": "Could not obtain a password via push-link. Try again."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "PoolSync options",
-        "description": "Adjust polling interval and HTTP request timeout.",
+        "description": "Configure polling and seasonal availability behavior.",
         "data": {
           "poll_seconds": "Poll interval (seconds)",
-          "request_timeout": "HTTP request timeout (seconds)"
+          "request_timeout": "HTTP request timeout (seconds)",
+          "seasonal_override": "Seasonal override"
+        },
+        "data_description": {
+          "seasonal_override": "Keep PoolSync devices and entities registered with their last data while the controller is powered off or unreachable."
         }
       }
     }
   }
 }
-

@@ -6,9 +6,16 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE, UnitOfTemperature
 
-from .const import DOMAIN
+from .const import DEVICE_TYPE_CHLORSYNC, DEVICE_TYPE_HEATPUMP, DOMAIN
 from .coordinator import PoolSyncCoordinator
-from .util import _g
+from .util import (
+    _g,
+    device_indexes_for,
+    device_info,
+    device_unique_suffix,
+    ha_temperature_to_poolsync,
+    poolsync_temperature_to_ha,
+)
 
 
 async def async_setup_entry(
@@ -16,23 +23,24 @@ async def async_setup_entry(
 ) -> None:
     coordinator: PoolSyncCoordinator = hass.data[DOMAIN][entry.entry_id]["coordinator"]
 
+    data = coordinator.data or {}
+    chlor_indexes = device_indexes_for(data, DEVICE_TYPE_CHLORSYNC)
+    if not chlor_indexes:
+        chlor_indexes = [0]
     entities: list[NumberEntity] = [
-        PoolSyncChlorOutputNumber(coordinator, entry, device_index=0),
+        PoolSyncChlorOutputNumber(coordinator, entry, device_index=index)
+        for index in chlor_indexes
     ]
 
-    data = coordinator.data or {}
-    device_types = _g(data, "deviceType", default={}) or {}
-    heatpump_idx = next(
-        (idx for idx, dev in device_types.items() if dev == "heatPump"),
-        None,
-    )
-
-    if heatpump_idx is not None:
-        hp_idx = int(heatpump_idx)
+    for heatpump_idx in device_indexes_for(data, DEVICE_TYPE_HEATPUMP):
         entities.extend(
             [
-                PoolSyncHeatSetpointNumber(coordinator, entry, device_index=hp_idx),
-                PoolSyncHeatModeNumber(coordinator, entry, device_index=hp_idx),
+                PoolSyncHeatSetpointNumber(
+                    coordinator, entry, device_index=heatpump_idx
+                ),
+                PoolSyncHeatModeNumber(
+                    coordinator, entry, device_index=heatpump_idx
+                ),
             ]
         )
 
@@ -54,15 +62,22 @@ class PoolSyncChlorOutputNumber(CoordinatorEntity[PoolSyncCoordinator], NumberEn
         super().__init__(coordinator)
         self._device_index = device_index
         mac = coordinator.api.mac_address or entry.data.get("mac") or "poolsync"
-        self._attr_unique_id = f"{mac}_chlor_output_{device_index}"
+        suffix = device_unique_suffix(
+            coordinator.data or {}, DEVICE_TYPE_CHLORSYNC, device_index
+        )
+        self._attr_unique_id = (
+            f"{mac}_chlor_output_0"
+            if not suffix
+            else f"{mac}_chlor_output_{device_index}"
+        )
         self._attr_name = "Chlor Output"
 
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, mac)},
-            "manufacturer": "AquaCal",
-            "name": "PoolSync",
-            "model": "PoolSync",
-        }
+        self._attr_device_info = device_info(
+            coordinator.data or {},
+            mac,
+            device_type=DEVICE_TYPE_CHLORSYNC,
+            device_index=device_index,
+        )
 
     @property
     def native_value(self) -> float | None:
@@ -70,7 +85,7 @@ class PoolSyncChlorOutputNumber(CoordinatorEntity[PoolSyncCoordinator], NumberEn
         val = _g(data, "devices", str(self._device_index), "config", "chlorOutput")
         try:
             return float(val)
-        except Exception:
+        except (TypeError, ValueError):
             return None
 
     async def async_set_native_value(self, value: float) -> None:
@@ -91,7 +106,14 @@ class PoolSyncHeatSetpointNumber(CoordinatorEntity[PoolSyncCoordinator], NumberE
         super().__init__(coordinator)
         self._device_index = device_index
         mac = coordinator.api.mac_address or entry.data.get("mac") or "poolsync"
-        self._attr_unique_id = f"{mac}_heat_setpoint_{device_index}"
+        suffix = device_unique_suffix(
+            coordinator.data or {}, DEVICE_TYPE_HEATPUMP, device_index
+        )
+        self._attr_unique_id = (
+            f"{mac}_heat_setpoint_0"
+            if not suffix
+            else f"{mac}_heat_setpoint_{device_index}"
+        )
         self._attr_name = "Heat Pump Setpoint"
 
         unit = coordinator.hass.config.units.temperature_unit
@@ -107,24 +129,28 @@ class PoolSyncHeatSetpointNumber(CoordinatorEntity[PoolSyncCoordinator], NumberE
             self._attr_max_value = 40
             self._attr_step = 0.5
 
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, mac)},
-            "manufacturer": "AquaCal",
-            "name": "PoolSync",
-            "model": "PoolSync",
-        }
+        self._attr_device_info = device_info(
+            coordinator.data or {},
+            mac,
+            device_type=DEVICE_TYPE_HEATPUMP,
+            device_index=device_index,
+        )
 
     @property
     def native_value(self) -> float | None:
         data = self.coordinator.data or {}
         val = _g(data, "devices", str(self._device_index), "config", "setpoint")
-        try:
-            return float(val)
-        except Exception:
-            return None
+        return poolsync_temperature_to_ha(
+            val, self._attr_native_unit_of_measurement
+        )
 
     async def async_set_native_value(self, value: float) -> None:
-        await self.coordinator.api.set_heatpump_setpoint(self._device_index, value)
+        setpoint = ha_temperature_to_poolsync(
+            value, self._attr_native_unit_of_measurement
+        )
+        await self.coordinator.api.set_heatpump_setpoint(
+            self._device_index, setpoint
+        )
         await self.coordinator.async_request_refresh()
 
 
@@ -142,15 +168,22 @@ class PoolSyncHeatModeNumber(CoordinatorEntity[PoolSyncCoordinator], NumberEntit
         super().__init__(coordinator)
         self._device_index = device_index
         mac = coordinator.api.mac_address or entry.data.get("mac") or "poolsync"
-        self._attr_unique_id = f"{mac}_heat_mode_{device_index}"
+        suffix = device_unique_suffix(
+            coordinator.data or {}, DEVICE_TYPE_HEATPUMP, device_index
+        )
+        self._attr_unique_id = (
+            f"{mac}_heat_mode_0"
+            if not suffix
+            else f"{mac}_heat_mode_{device_index}"
+        )
         self._attr_name = "Heat Pump Mode"
 
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, mac)},
-            "manufacturer": "AquaCal",
-            "name": "PoolSync",
-            "model": "PoolSync",
-        }
+        self._attr_device_info = device_info(
+            coordinator.data or {},
+            mac,
+            device_type=DEVICE_TYPE_HEATPUMP,
+            device_index=device_index,
+        )
 
     @property
     def native_value(self) -> float | None:
@@ -158,11 +191,13 @@ class PoolSyncHeatModeNumber(CoordinatorEntity[PoolSyncCoordinator], NumberEntit
         val = _g(data, "devices", str(self._device_index), "config", "mode")
         try:
             return float(val)
-        except Exception:
+        except (TypeError, ValueError):
             return None
 
     async def async_set_native_value(self, value: float) -> None:
         mode = int(value)
+        if not self._attr_min_value <= mode <= self._attr_max_value:
+            raise ValueError(f"Unsupported heat pump mode: {mode}")
         await self.coordinator.api.set_heatpump_mode(self._device_index, mode)
         await self.coordinator.async_request_refresh()
 
